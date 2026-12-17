@@ -3,16 +3,17 @@ extends Node2D
 const ROOM = preload("res://hall.png")
 const WALK = preload("res://walk.png")
 const TEAM = preload("res://team.png")
-# Sprite bounds, floor contact and width in room pixels. Front row overlaps feet.
+# Sprite bounds, floor contact, width and badge index (row in team.png).
 const BACK_ROW = [
-	[Rect2(32, 88, 960, 184), Vector2(202, 729), 318.0],
-	[Rect2(200, 300, 732, 380), Vector2(827, 726), 248.0],
-	[Rect2(72, 1155, 740, 370), Vector2(1590, 735), 254.0],
+	[Rect2(32, 88, 960, 184), Vector2(202, 729), 318.0, 0],
+	[Rect2(200, 300, 732, 380), Vector2(827, 726), 248.0, 1],
+	[Rect2(72, 1155, 740, 370), Vector2(1590, 735), 254.0, 4],
 ]
 const FRONT_ROW = [
-	[Rect2(82, 925, 824, 214), Vector2(449, 776), 273.0],
-	[Rect2(27, 720, 966, 177), Vector2(1150, 779), 331.0],
+	[Rect2(82, 925, 824, 214), Vector2(449, 776), 273.0, 3],
+	[Rect2(27, 720, 966, 177), Vector2(1150, 779), 331.0, 2],
 ]
+const TEAM_MEMBERS = BACK_ROW + FRONT_ROW
 const AMBER = Color("ffcd86")
 const PALE = Color("e0e9f4")
 # The aperture lights the room. The stone is a separate interaction target.
@@ -24,7 +25,7 @@ const CEILING = Vector2(502, 84)
 const BODY_HEIGHT = 315.0
 const FLOOR_Y = 742
 const SPEED = 235.0
-enum {SCAN, CHECK, RETURN, END}
+enum {SCAN, CHECK, RETURN, EXIT, END}
 var phase := SCAN
 var x := 610.0
 var facing := 1
@@ -36,6 +37,8 @@ var hint := 0.0
 var font: Font
 var lighting := ShaderMaterial.new()
 var audio := AudioStreamPlayer.new()
+var badge := preload("res://badge_view.gd").new()
+var door := preload("res://security_door.gd").new()
 
 func _ready():
 	font = ThemeDB.fallback_font
@@ -49,7 +52,11 @@ func _ready():
 	lighting.set_shader_parameter("ceiling", CEILING)
 	background.material = lighting
 	add_child(background)
+	add_child(door)
 	add_child(audio)
+	add_child(badge)
+	badge.dismissed.connect(queue_redraw)
+	badge.scanned.connect(scan_badge)
 	reset()
 
 func tone(hz: float):
@@ -67,6 +74,9 @@ func tone(hz: float):
 	audio.play()
 
 func reset():
+	door.reset()
+	badge.close()
+	badge.collected.clear()
 	phase = SCAN
 	x = 610
 	facing = 1
@@ -78,13 +88,36 @@ func reset():
 	queue_redraw()
 
 func target() -> Vector2:
+	if phase == EXIT:
+		return Vector2(1700,530) if door.state == door.OPEN else Vector2(door.READER_X,501)
 	return METER if phase == CHECK else STONE
 
 func nearby() -> bool:
+	if phase == EXIT:
+		return x >= 1610 if door.state == door.OPEN else door.in_range(x)
 	return absf(x-target().x) < 160
 
+func scan_badge(index: int):
+	if door.in_range(x) and badge.collected.has(index):
+		door.read_card(index)
+		badge.reader.respond(door.state == door.APPROACH)
+		queue_redraw()
+
+func nearby_badge() -> int:
+	for member in TEAM_MEMBERS:
+		if absf(x - member[1].x) < 115 and not badge.collected.has(member[3]):
+			return member[3]
+	return -1
+
 func interact():
-	if phase == END:
+	if phase == END or door.busy():
+		return
+	if door.in_range(x):
+		if badge.collected.is_empty():
+			door.reject(true)
+		else:
+			badge.open_reader()
+		queue_redraw()
 		return
 	if not nearby():
 		hint = 1.5
@@ -92,14 +125,27 @@ func interact():
 	phase += 1
 	hint = 0
 	pulse = 1
-	tone([0,315,180,65][phase])
+	tone([0,315,180,65,100][phase])
 	queue_redraw()
 
 func _unhandled_key_input(event: InputEvent):
-	if not event.pressed or event.echo:
+	if badge.visible or not event.pressed or event.echo:
+		return
+	if door.busy() and event.physical_keycode not in [KEY_R, KEY_ESCAPE]:
 		return
 	match event.physical_keycode:
-		KEY_E, KEY_SPACE: interact()
+		KEY_E:
+			var index := nearby_badge()
+			if index >= 0 and phase != END:
+				badge.inspect(index)
+				queue_redraw()
+			else:
+				interact()
+		KEY_SPACE: interact()
+		KEY_I:
+			if phase != END:
+				badge.cycle()
+				queue_redraw()
 		KEY_R: reset()
 		KEY_ESCAPE: get_tree().quit()
 
@@ -109,20 +155,30 @@ func _process(delta):
 	advance(int(right)-int(left), delta)
 
 func advance(direction: int, delta: float):
+	if badge.visible:
+		return
 	elapsed += delta
 	pulse = maxf(0,pulse-delta*1.4)
 	hint = maxf(0,hint-delta)
 	var old := x
-	if phase != END:
+	if door.state == door.APPROACH:
+		x = move_toward(x,door.STAND_X,SPEED*delta)
+	elif phase != END and not door.busy():
 		x = clampf(x+direction*SPEED*delta,125,1735)
 	frame = 0
 	if x != old:
-		facing = direction
+		facing = 1 if x > old else -1
 		distance += absf(x-old)
 		frame = [1,2,3,2][int(distance/42)%4]
+	door.advance(x,delta)
+	if door.state == door.OPENING:
+		facing = 1
+		frame = 0
 	queue_redraw()
 
 func caption(y: float, message: String, size: int, color: Color):
+	if y < 100:
+		draw_string_outline(font,Vector2(0,y),message,HORIZONTAL_ALIGNMENT_CENTER,1860,size,6,Color("090d14"))
 	draw_string(font,Vector2(0,y),message,HORIZONTAL_ALIGNMENT_CENTER,1860,size,color)
 
 func light_strength(at_x: float, source: Vector2, radius: float) -> float:
@@ -163,7 +219,7 @@ func _draw():
 	lighting.set_shader_parameter("flash", pulse)
 	var point := target()
 	var beat := 0.5+0.5*sin(elapsed*3.6)
-	if phase != END:
+	if phase < EXIT:
 		for i in range(10,0,-1):
 			draw_circle(point, i*7.0,Color(AMBER,0.022+0.016*beat))
 		draw_arc(point,32+beat*5,0,TAU,48,Color(AMBER,0.58),2,true)
@@ -174,18 +230,43 @@ func _draw():
 	draw_texture_rect_region(WALK,Rect2(Vector2(-size.x/2,-size.y),size),crop,room_tint(feet.x))
 	draw_set_transform(Vector2.ZERO)
 	draw_team(FRONT_ROW)
+	if badge.visible:
+		return
 	if phase == END:
 		draw_rect(Rect2(0,0,1860,846),Color(0.01,0.02,0.05,0.8))
 		caption(365,"Хаалганы цаана хэн нэгэн байна.",43,PALE)
 		caption(428,"Машин 20 жилийн дараахаас дохио хүлээн авлаа.",29,AMBER)
 		caption(535,"R   Дахин эхлэх         Esc   Гарах",24,PALE)
 	else:
-		var tasks := ["Чулууг шалга","Хэмжигчийн заалтыг унш","Машин руу буцаж дохиог сонс"]
-		var notes := ["ТУРШИЛТЫН ТАНХИМ","Чулуу лугшиж эхэллээ.","Дохио 20 жилийн дараахаас ирж байна."]
+		var exit_task := "Хаалгаар гар" if door.state == door.OPEN else "Баруун талын хаалганы уншигчид картаа уншуул"
+		var tasks := ["Чулууг шалга","Хэмжигчийн заалтыг унш","Машин руу буцаж дохиог сонс",exit_task]
+		var notes := ["ТУРШИЛТЫН ТАНХИМ","Чулуу лугшиж эхэллээ.","Дохио 20 жилийн дараахаас ирж байна.","Дохио хүлээн авлаа."]
 		caption(46,notes[phase],25,AMBER)
-		caption(85,tasks[phase],31,PALE)
+		caption(85,tasks[phase] if door.message.is_empty() else door.message,31,PALE)
 		draw_rect(Rect2(0,786,1860,60),Color(0.016,0.024,0.04,0.88))
-		var action: String = "E   "+tasks[phase] if nearby() else ("Дахиад ойрт" if hint>0 else "Гэрэлтсэн цэгт ойрт")
-		caption(824,"A / D   эсвэл   ← →    Алхах               "+action+"               R   Дахин эхлэх               Esc   Гарах",25,AMBER if nearby() else PALE)
+		if door.busy():
+			caption(824,"ICARUS    /    Хамгаалалтын хаалга",24,AMBER)
+			return
+		var index := nearby_badge()
+		for member in TEAM_MEMBERS:
+			if badge.collected.has(member[3]):
+				continue
+			var pos: Vector2 = member[1] - Vector2(0, member[2]*member[0].size.y/member[0].size.x + 22)
+			if index == member[3]:
+				draw_circle(pos,20,Color("101522"))
+				draw_arc(pos,20,0,TAU,32,AMBER,2,true)
+				draw_string(font,pos+Vector2(-7,8),"E",HORIZONTAL_ALIGNMENT_LEFT,-1,23,AMBER)
+			else:
+				draw_circle(pos,10,Color(AMBER,0.1+0.12*beat))
+				draw_circle(pos,3.5,Color(AMBER,0.6+0.4*beat))
+		var action := "E   Үнэмлэх үзэх" if index >= 0 else ""
+		if door.in_range(x):
+			action += "       Space   Карт уншигч"
+		elif nearby():
+			action += ("       Space   " if index >= 0 else "E   ") + tasks[phase]
+		elif index < 0:
+			action = "Баруун талын хаалганд ойрт" if phase == EXIT else ("Дахиад ойрт" if hint > 0 else "Гэрэлтсэн цэгт ойрт")
+		var count := "I   Үнэмлэх %d/%d" % [badge.collected.size(),TEAM_MEMBERS.size()]
+		caption(824,"A / D   Алхах          "+action+"          "+count+"          R   Дахин эхлэх          Esc   Гарах",24,AMBER if nearby() or door.in_range(x) or index >= 0 else PALE)
 	if pulse > 0:
 		draw_rect(Rect2(0,0,1860,846),Color(0.66,0.8,1,pulse*0.12))
