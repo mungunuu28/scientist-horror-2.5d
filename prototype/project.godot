@@ -1,0 +1,14 @@
+config_version=5
+
+[application]
+config/name="Цагийн зөрүү"
+run/main_scene="res://hall.tscn"
+config/features=PackedStringArray("4.7", "GL Compatibility")
+[display]
+window/size/viewport_width=1860
+window/size/viewport_height=846
+window/size/window_width_override=1200
+window/size/window_height_override=546
+window/stretch/mode="canvas_items"
+[rendering]
+renderer/rendering_method="gl_compatibility"

@@ -1,0 +1,12 @@
+Image 1 — scientist-01-sheet-v3b.png
+Image 2 — lab-stairwell-v3.png
+Output — prototype/team.png
+
+A game sprite atlas, TRANSPARENT background. FIVE isolated full-body sprites of different dead adult laboratory scientists, all fully clothed, for a hand drawn side view survival horror game. Each body in a separate horizontal ROW, one body per row, stacked vertically with clear transparent gaps, five rows in total. Tall portrait image. Full figures including all shoes and fingers, no cropping, no overlaps. No text, labels, lines, or numbers. Strict side-on viewpoint, the ground is horizontal like in a side-scroller. These are five different lifeless colleagues of the main character in image 1. All wear the identical knee length ash-gray scientist lab coat with small off-white clipped ID on chest, black trousers, dark shoes, late 1990s. Eyes shut, heads dropped, limp natural anatomy, distinct silhouettes posed as the immediate aftermath of a lab accident. No gore or visible wounds. A few small dark burgundy stains on clothing. 
+Top to bottom:
+1. MAN with cropped dark hair, lying flat on back head at left, legs stretched out right, one limp arm over his stomach.
+2. WOMAN with long dark hair in a loose ponytail, on floor slumped against an invisible wall at right, head hanging forward, legs stretched left, arms hanging slack.
+3. MAN balding gray hair, face down on the floor with head on the right, black shoes to the left, one forearm bent at head.
+4. WOMAN with shoulder-length dark auburn bob, lying curled on her side on the ground head at left, closed eyes, knees slightly bent to right.
+5. MAN with black hair and short black beard slumped seated against an invisible support at left, head dropped, legs extending right, limp hand on ground.
+All five adult scientists are equally scaled and seen from the same camera. Use exactly the drawing style of the scientist in image 1. Very bold, loose rough ink brush strokes, big solid black wedges of shadow on elbows and knees, flat cool medium gray lab coats, blunt dry brush scuffs just like image 2. Minimal faces with cheek light, angular anatomy. Match the main character's simple rough painting. Keep outfits visible in dim light. No photoreal or manga rendering, no fine lines, no 3D gloss. NO room, furniture, background color, floor, cast shadows or other objects. Only the five clearly separated scientists.
