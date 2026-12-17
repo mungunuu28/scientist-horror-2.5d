@@ -6,3 +6,6 @@ export_presets.cfg
 # OS / editor
 .DS_Store
 *.swp
+
+# Local project handoff archives
+/scientist-handoff-*.zip
